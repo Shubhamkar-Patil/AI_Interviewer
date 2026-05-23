@@ -1,0 +1,129 @@
+
+
+# library to read PDF
+from PyPDF2 import PdfReader
+# library for google gemini ai
+import google.generativeai as genai
+import json
+import os
+
+
+
+# adding api key
+my_api_key = os.getenv("API_KEY")
+if not my_api_key:
+    raise ValueError("Genimi API_KEY not found. Please set environment variable.")
+
+genai.configure(api_key=my_api_key)
+
+
+file_path = input("Enter path of resume : ").strip().replace('"','')
+
+try:
+    reader = PdfReader(file_path)
+
+    text = ""
+
+    for page in reader.pages:
+        text += page.extract_text()
+
+    cleaned_text = " ".join(text.split())
+
+     # Limit text for AI
+    resume_text = cleaned_text[:1500]
+
+
+    # AI Prompt
+    prompt = f"""
+            You are an interviewer.
+
+            Based on the following resume, generate 5 interview questions.
+
+            IMPORTANT:
+            - Return output ONLY in JSON format
+            - Do NOT add any explanation
+            - Format:
+
+            {{
+            "questions": [
+                "Question 1",
+                "Question 2",
+                "Question 3",
+                "Question 4",
+                "Question 5",
+            ]
+            }}
+
+            Resume:
+            {resume_text}
+            """
+
+    
+    
+    # Load Gemini model
+    model = genai.GenerativeModel("gemini-3-flash-preview")
+
+    # Call Gemini API
+    response = model.generate_content(prompt)
+
+    print("\n--- Interview Questions ---\n")
+    data = json.loads(response.text)
+    Questions = data["questions"]
+    
+
+
+    # Storing Question and Answers in a list as Dictionary 
+    answers = []
+    for q in Questions:
+        print("\nQuestion : ",q)
+        ans = input("Enter answer : ")
+
+        answers.append({
+            "question": q,
+            "answer" : ans
+        })
+        
+
+    # Evaluation from AI
+    eval_prompt = f"""
+        You are an interviewer.
+
+        Evaluate the following answers:
+
+        {answers}
+
+        Instructions:
+        - Give score out of 10
+        - Give short feedback
+        - Return output in JSON format ONLY
+
+        Format:
+        [
+        {{
+            "question": "...",
+            "score": "x/10",
+            "feedback": "..."
+        }}
+        ]
+        """
+    eval_response = model.generate_content(eval_prompt)
+
+    print("\n ======== Final Evaluation =========")
+    result = json.loads(eval_response.text)
+
+    for item in result:
+        print("Question : ", item["question"])
+        print("Score : ", item["score"])
+        print("Feedback : ", item["feedback"])
+        print("-"*30)
+
+    
+    # saving feedback into result.json file
+    with open("result.json", "w") as file:
+        json.dump(result, file, indent=4)
+
+    print("\n Result saved successfully")
+
+  
+except Exception as e:
+    print("Erorr in reading file : ",e)
